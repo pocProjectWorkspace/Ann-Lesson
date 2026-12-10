@@ -6,6 +6,10 @@ import { Badge, Card, Empty, LinkButton, PageHeader, ProgressBar } from "@/compo
 import { syncSupportAlerts } from "@/lib/insights";
 import { NeedsAHand } from "@/components/needs-a-hand";
 import { markAlertHandled } from "../../actions";
+import { refreshWeeklySummary } from "../../class-ai-actions";
+import { currentSummary } from "@/lib/ai/weekly-summary";
+import { aiAllowance } from "@/lib/ai/client";
+import { WeeklySummaryCard } from "@/components/ai/weekly-summary-card";
 
 export default async function TeacherClass({ params }: { params: Promise<{ id: string }> }) {
   const session = await requireSchoolRole("TEACHER");
@@ -13,7 +17,7 @@ export default async function TeacherClass({ params }: { params: Promise<{ id: s
   const cls = await teacherClass(session.userId, id);
   if (!cls) notFound();
   const n = cls.studentCount;
-  const alerts = await syncSupportAlerts(cls.id);
+  const [alerts, summary, ai] = await Promise.all([syncSupportAlerts(cls.id), currentSummary(cls.id), aiAllowance(session.schoolId)]);
 
   return (
     <>
@@ -25,6 +29,7 @@ export default async function TeacherClass({ params }: { params: Promise<{ id: s
           <>
             <LinkButton href={`/teacher/classes/${cls.id}/grades`} variant="primary">Grades and ranking</LinkButton>
             <LinkButton href={`/teacher/classes/${cls.id}/stickers`}>Stickers</LinkButton>
+            <LinkButton href={`/teacher/classes/${cls.id}/reports`}>Parent reports</LinkButton>
             <LinkButton href={`/teacher/classes/${cls.id}/remote`}>Board remote</LinkButton>
             <LinkButton href={`/api/exports/progress.csv?classId=${cls.id}`}>Export progress</LinkButton>
           </>
@@ -32,6 +37,9 @@ export default async function TeacherClass({ params }: { params: Promise<{ id: s
       />
       <div className="mb-5">
         <NeedsAHand classId={cls.id} alerts={alerts} onHandle={markAlertHandled} />
+      </div>
+      <div className="mb-5">
+        <WeeklySummaryCard classId={cls.id} summary={summary} available={ai.configured && ai.enabled} refresh={refreshWeeklySummary} />
       </div>
       {cls.subjects.length === 0 ? (
         <Empty>No subjects have been added to this class yet.</Empty>

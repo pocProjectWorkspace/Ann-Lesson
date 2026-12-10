@@ -51,6 +51,13 @@ model School {
   // their own stars? Set by the school admin on the overview page.
   showStudentRank Boolean @default(true)
 
+  // AI assistants (lesson planner, quiz maker, read-aloud, reading buddy, practice, reports).
+  // Switched by the platform owner; aiMonthlyLimit caps AI requests per calendar month.
+  aiEnabled       Boolean @default(true)
+  aiMonthlyLimit  Int     @default(1000)
+  // Support requests from this school go to the top of the owner's queue.
+  prioritySupport Boolean @default(false)
+
   users    User[]
   classes  Class[]
   subjects Subject[]
@@ -58,6 +65,7 @@ model School {
   files    LessonFile[]
   invoices Invoice[]
   audits   AuditLog[]
+  tickets  SupportTicket[]
 }
 
 model User {
@@ -97,6 +105,10 @@ model User {
   colourings          PageColouring[]
   children            GuardianLink[]      @relation("ParentOf")
   guardians           GuardianLink[]      @relation("ChildOf")
+  quizAttempts        QuizAttempt[]       @relation("QuizTaker")
+  practiceSets        PracticeSet[]       @relation("Practiser")
+  buddyQuestions      BuddyQuestion[]     @relation("BuddyAsker")
+  parentReports       ParentReport[]      @relation("ReportFor")
   gradesReceived      SubjectGrade[]      @relation("GradedStudent")
   gradesGiven         SubjectGrade[]      @relation("GradedBy")
   sessions            Session[]
@@ -179,6 +191,9 @@ model Lesson {
   pageDwell     PageDwell[]
   supportAlerts SupportAlert[]
   colourings    PageColouring[]
+  aiPlans       AiLessonPlan[]
+  quizzes       Quiz[]
+  practiceSets  PracticeSet[]
 
   @@index([subjectId])
 }
@@ -191,6 +206,9 @@ model LessonFile {
   storageKey String   @unique
   mimeType   String
   sizeBytes  Int
+  // Pages in the PDF, recorded when staff first prepare the book for the AI. Page numbers
+  // sent to the AI routes are checked against it.
+  pageCount  Int?
   createdAt  DateTime @default(now())
 
   school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
@@ -198,6 +216,7 @@ model LessonFile {
   boardNotes BoardNote[]
   narrations PageAudio[]
   colourings PageColouring[]
+  pageTexts  PageText[]
 
   @@index([lessonId])
 }
@@ -526,4 +545,235 @@ model PageColouring {
 
   @@unique([studentId, fileId, page])
   @@index([lessonId, updatedAt])
+}
+
+// ---------------- AI assistants ----------------
+
+/// What one page of a book says, read from the page image by the AI once and reused by
+/// read-aloud, the reading buddy, lesson plans, quizzes and practice. `translations` holds
+/// the text in other languages keyed by language code ("en", "ar").
+model PageText {
+  id           String   @id @default(uuid())
+  schoolId     String
+  fileId       String
+  page         Int
+  text         String
+  language     String // en | ar | mixed | none
+  picture      String? // one or two sentences describing the illustration
+  translations Json?
+  createdById  String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  file LessonFile @relation(fields: [fileId], references: [id], onDelete: Cascade)
+
+  @@unique([fileId, page])
+  @@index([schoolId])
+}
+
+/// A lesson plan the AI drafted from a range of book pages; the teacher can edit it.
+model AiLessonPlan {
+  id        String   @id @default(uuid())
+  schoolId  String
+  lessonId  String
+  fileId    String
+  fromPage  Int
+  toPage    Int
+  teacherId String?
+  title     String
+  content   Json // lib/ai/schemas.ts LessonPlanContent
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@index([lessonId, createdAt])
+}
+
+/// A quiz (taken on tablets, marked automatically) or worksheet (printed) made from book pages.
+model Quiz {
+  id        String    @id @default(uuid())
+  schoolId  String
+  lessonId  String
+  classId   String
+  fileId    String?
+  fromPage  Int
+  toPage    Int
+  teacherId String?
+  kind      String    @default("QUIZ") // QUIZ | WORKSHEET
+  title     String
+  questions Json // lib/ai/schemas.ts Question[]
+  sentAt    DateTime? // sent to the students' tablets
+  closedAt  DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  lesson   Lesson        @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  attempts QuizAttempt[]
+
+  @@index([classId, createdAt])
+  @@index([lessonId])
+}
+
+model QuizAttempt {
+  id         String    @id @default(uuid())
+  quizId     String
+  studentId  String
+  answers    Json // { [questionId]: answer }
+  score      Int       @default(0)
+  total      Int       @default(0)
+  createdAt  DateTime  @default(now())
+  finishedAt DateTime?
+
+  quiz    Quiz @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  student User @relation("QuizTaker", fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([quizId, studentId])
+  @@index([studentId])
+}
+
+/// Extra practice the AI made for one student at their level (1 starting, 2 growing, 3 confident).
+model PracticeSet {
+  id         String    @id @default(uuid())
+  schoolId   String
+  studentId  String
+  lessonId   String
+  level      Int
+  questions  Json
+  answers    Json?
+  score      Int?
+  total      Int
+  createdAt  DateTime  @default(now())
+  finishedAt DateTime?
+
+  student User   @relation("Practiser", fields: [studentId], references: [id], onDelete: Cascade)
+  lesson  Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, lessonId, createdAt])
+}
+
+/// A child's question to the reading buddy about a page, kept so the teacher can see what children ask.
+model BuddyQuestion {
+  id        String   @id @default(uuid())
+  schoolId  String
+  studentId String
+  lessonId  String
+  fileId    String
+  page      Int
+  question  String
+  answer    String
+  createdAt DateTime @default(now())
+
+  student User @relation("BuddyAsker", fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([lessonId, createdAt])
+  @@index([studentId, createdAt])
+}
+
+/// The monthly progress note for one child: drafted by the AI, checked by the teacher, sent to parents.
+model ParentReport {
+  id         String    @id @default(uuid())
+  schoolId   String
+  studentId  String
+  month      String // YYYY-MM
+  body       String
+  bodyAr     String?
+  status     String    @default("DRAFT") // DRAFT | SENT
+  editedById String?
+  sentAt     DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  student User @relation("ReportFor", fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, month])
+  @@index([schoolId, month])
+}
+
+/// The AI's weekly note to a class's teachers: who needs help, and with what.
+model ClassSummary {
+  id        String   @id @default(uuid())
+  schoolId  String
+  classId   String
+  weekStart String // YYYY-MM-DD, the Monday
+  content   Json // lib/ai/schemas.ts WeeklySummary
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([classId, weekStart])
+  @@index([schoolId])
+}
+
+/// One AI request, counted against the school's monthly allowance and shown to the owner.
+model AiUsage {
+  id           String   @id @default(uuid())
+  schoolId     String
+  userId       String?
+  feature      String
+  // staff (teachers, admins, scheduled jobs) or family (students and parents). Family use
+  // is capped at a share of the monthly allowance so it cannot crowd out teachers.
+  audience     String   @default("staff")
+  model        String
+  inputTokens  Int      @default(0)
+  outputTokens Int      @default(0)
+  createdAt    DateTime @default(now())
+
+  @@index([schoolId, createdAt])
+}
+
+/// Background AI work (monthly parent reports, weekly summaries), one row per child or
+/// class. The scheduler and teachers only enqueue; a worker (lib/ai/jobs.ts) claims rows
+/// with SKIP LOCKED, so work survives restarts and runs safely on any number of instances.
+model AiJob {
+  id        String   @id @default(uuid())
+  schoolId  String
+  kind      String // parent-report | weekly-summary | notify-reports
+  targetId  String // studentId, or classId
+  param     String   @default("") // month (YYYY-MM) or week start
+  status    String   @default("QUEUED") // QUEUED | RUNNING | DONE | FAILED | SKIPPED
+  attempts  Int      @default(0)
+  error     String?
+  createdBy String?
+  runAfter  DateTime @default(now())
+  lockedAt  DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([kind, targetId, param])
+  @@index([status, runAfter])
+  @@index([schoolId, kind, param])
+}
+
+// ---------------- Support ----------------
+
+model SupportTicket {
+  id          String   @id @default(uuid())
+  schoolId    String
+  createdById String?
+  createdBy   String // name, kept if the account is removed
+  subject     String
+  priority    Boolean  @default(false) // the school had priority support when it was opened
+  status      String   @default("OPEN") // OPEN | ANSWERED | CLOSED
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  school  School         @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  replies SupportReply[]
+
+  @@index([status, priority, updatedAt])
+  @@index([schoolId, updatedAt])
+}
+
+model SupportReply {
+  id        String   @id @default(uuid())
+  ticketId  String
+  authorId  String?
+  author    String
+  fromOwner Boolean  @default(false)
+  body      String
+  createdAt DateTime @default(now())
+
+  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId, createdAt])
 }

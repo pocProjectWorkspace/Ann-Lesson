@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useLiveRoom } from "./use-live-room";
 import { Flipbook, type Colouring, type Narration, type ReadingTrack } from "@/components/flipbook";
 import { ActivityPad } from "./activity-pad";
+import type { AiViewer } from "@/components/ai/page-text-client";
 
 /**
  * A student's book that follows the teacher's board when "follow" is on: it turns to the
@@ -14,7 +15,7 @@ import { ActivityPad } from "./activity-pad";
 /** Where to send the student when the board moves to another book: a template with {lessonId} and {fileId}. */
 const fill = (template: string, lessonId: string, fileId: string) => template.replace("{lessonId}", lessonId).replace("{fileId}", fileId);
 
-export function FollowingBook({ classId, lessonId, fileId, src, title, watermark, track, token, hrefTemplate, narration, colouring }: { classId: string; lessonId: string; fileId: string; src: string; title: string; watermark?: string; track?: ReadingTrack; token?: string; hrefTemplate: string; narration?: Narration; colouring?: Colouring }) {
+export function FollowingBook({ classId, lessonId, fileId, src, title, watermark, track, token, hrefTemplate, narration, colouring, ai, buddy }: { classId: string; lessonId: string; fileId: string; src: string; title: string; watermark?: string; track?: ReadingTrack; token?: string; hrefTemplate: string; narration?: Narration; colouring?: Colouring; ai?: AiViewer; buddy?: boolean }) {
   const router = useRouter();
   const { state, send, submissions } = useLiveRoom(classId, { token });
   const activity = state?.activity ?? null;
@@ -43,6 +44,8 @@ export function FollowingBook({ classId, lessonId, fileId, src, title, watermark
         track={track}
         narration={narration}
         colouring={colouring}
+        ai={ai}
+        buddy={buddy}
         followPage={following ? state!.page : null}
         onPage={(page) => {
           const now = Date.now();

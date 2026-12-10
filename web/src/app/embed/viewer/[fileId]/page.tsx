@@ -3,6 +3,7 @@ import { getSession, readWebviewSession } from "@/lib/auth";
 import { Flipbook } from "@/components/flipbook";
 import { FollowingBook } from "@/components/live/follow-teacher";
 import { narrationFor } from "@/lib/narration";
+import { aiViewerFor } from "@/lib/ai/viewer";
 
 /**
  * Minimal full-screen book viewer for the mobile app's web view.
@@ -30,12 +31,14 @@ export default async function EmbeddedViewer({ params, searchParams }: { params:
   const own = session.role === "STUDENT" ? await db.lessonProgress.findUnique({ where: { studentId_lessonId: { studentId: session.userId, lessonId: file.lessonId } }, select: { lastPage: true } }) : null;
   const track = session.role === "STUDENT" ? { lessonId: file.lessonId, startPage: own?.lastPage || 1, token: t } : undefined;
   const narration = await narrationFor(file.id, t);
+  // Parents and admins open the AI read-aloud too; the reading buddy is for students.
+  const ai = session.schoolId && session.role !== "SUPER_ADMIN" ? await aiViewerFor(session.schoolId, file.id, t) : undefined;
   return (
     <main className="min-h-screen bg-slate-900 p-2">
       {session.role === "STUDENT" ? (
-        <FollowingBook classId={file.lesson.subject.classId} lessonId={file.lessonId} fileId={file.id} src={src} title={file.fileName} watermark={session.name} track={track} token={t} hrefTemplate={embedHref} narration={narration} colouring={{ lessonId: file.lessonId, fileId: file.id, token: t }} />
+        <FollowingBook classId={file.lesson.subject.classId} lessonId={file.lessonId} fileId={file.id} src={src} title={file.fileName} watermark={session.name} track={track} token={t} hrefTemplate={embedHref} narration={narration} colouring={{ lessonId: file.lessonId, fileId: file.id, token: t }} ai={ai} buddy />
       ) : (
-        <Flipbook src={src} title={file.fileName} watermark={session.role === "TEACHER" ? session.name : undefined} track={track} narration={narration} />
+        <Flipbook src={src} title={file.fileName} watermark={session.role === "TEACHER" ? session.name : undefined} track={track} narration={narration} ai={ai} />
       )}
     </main>
   );

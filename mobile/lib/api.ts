@@ -117,6 +117,8 @@ export type FamilyChild = {
   stickers: StickerItem[];
   stickerCount: number;
   grades: { overall: number | null; rank: number | null; classSize: number; subjects: { id: string; name: string; rating: number | null; label: string }[] } | null;
+  /** The teacher's latest monthly progress note, English and Arabic. */
+  latestReport?: { month: string; monthLabel: string; body: string; bodyAr: string | null; sentAt: string } | null;
 };
 export type ParentHome = { role: "PARENT"; children: FamilyChild[] };
 export type Home = StudentHome | TeacherHome | ParentHome;

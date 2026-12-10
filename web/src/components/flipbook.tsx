@@ -6,6 +6,10 @@ import type { PDFDocumentProxy } from "pdfjs-dist";
 import { ActivityPad } from "./live/activity-pad";
 import { StickerBurst } from "./child/sticker-burst";
 import type { Stroke } from "@/lib/strokes";
+import { visiblePages } from "@/lib/ai/speech";
+import type { AiViewer } from "./ai/page-text-client";
+import { ReadAloud } from "./ai/read-aloud";
+import { ReadingBuddy } from "./ai/reading-buddy";
 
 /** Faint diagonal name across the page so a screenshot identifies its source. */
 function stampWatermark(ctx: CanvasRenderingContext2D, w: number, h: number, text: string) {
@@ -85,7 +89,7 @@ function targetWidth() {
  *    reached as they read, so the dashboard shows a percentage and "Continue reading"
  *    resumes in the right place.
  */
-export function Flipbook({ src, title, watermark, track, onProgress, followPage, onPage, narration, colouring }: { src: string; title: string; watermark?: string; track?: ReadingTrack; onProgress?: (p: { page: number; pageCount: number; percent: number; finished: boolean }) => void; followPage?: number | null; onPage?: (page: number, pageCount: number) => void; narration?: Narration; colouring?: Colouring }) {
+export function Flipbook({ src, title, watermark, track, onProgress, followPage, onPage, narration, colouring, ai, buddy }: { src: string; title: string; watermark?: string; track?: ReadingTrack; onProgress?: (p: { page: number; pageCount: number; percent: number; finished: boolean }) => void; followPage?: number | null; onPage?: (page: number, pageCount: number) => void; narration?: Narration; colouring?: Colouring; ai?: AiViewer; buddy?: boolean }) {
   const bookRef = useRef<HTMLDivElement>(null);
   const flipRef = useRef<PageFlip | null>(null);
   const currentRef = useRef(0);
@@ -460,6 +464,9 @@ export function Flipbook({ src, title, watermark, track, onProgress, followPage,
   // continues from there.
   const [reading, setReading] = useState(false);
   const [speaking, setSpeaking] = useState<number | null>(null);
+  // AI read-aloud and the reading buddy. Only one voice at a time: starting one stops the other.
+  const [aiReading, setAiReading] = useState(false);
+  const [buddyOpen, setBuddyOpen] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const narrationRef = useRef(narration);
   useEffect(() => {
@@ -511,6 +518,8 @@ export function Flipbook({ src, title, watermark, track, onProgress, followPage,
   // Keyboard: left/right arrows turn pages.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Arrow keys in a text box (the reading buddy) move the caret, not the page.
+      if (e.target instanceof HTMLElement && e.target.closest("input, textarea")) return;
       if (e.key === "ArrowRight") next();
       if (e.key === "ArrowLeft") prev();
     };
@@ -519,6 +528,7 @@ export function Flipbook({ src, title, watermark, track, onProgress, followPage,
   }, [next, prev]);
 
   const total = status.kind === "book" ? status.total : 0;
+  const shownPages = visiblePages(current, total, isPortrait);
   const rendered = status.kind === "book" ? status.rendered : 0;
   const pageLabel = (() => {
     if (!total) return "";
@@ -533,6 +543,7 @@ export function Flipbook({ src, title, watermark, track, onProgress, followPage,
     <div className="relative flex flex-col items-center gap-3">
       {colourPage && colouring && <ActivityPad key={colourPage.page} mode="colouring" page={colourPage.page} src={src} initialStrokes={colourPage.strokes} onSave={(strokes) => saveColouring(colourPage.page, strokes)} onClose={() => setColourPage(null)} />}
       {earned.length > 0 && <StickerBurst earned={earned} onDone={clearEarned} />}
+      {buddyOpen && ai && doc && <ReadingBuddy key={shownPages.join(",")} doc={doc} ai={ai} pages={shownPages} onClose={() => setBuddyOpen(false)} />}
       <div className={`w-full rounded-xl p-3 sm:p-6 ${night ? "bg-[#0a0810]" : "bg-ink-950"}`} style={night ? { filter: "brightness(0.78) sepia(0.18)" } : undefined} role="region" aria-label={`${title}, book view`} aria-busy={status.kind === "opening"}>
         {status.kind === "opening" && (
           <div className="flex h-[60vh] flex-col items-center justify-center text-sm text-ink-200" role="status">
@@ -546,7 +557,7 @@ export function Flipbook({ src, title, watermark, track, onProgress, followPage,
         <div ref={bookRef} className={status.kind === "book" ? "mx-auto" : "hidden"} style={{ maxWidth: 1400 }} role="img" aria-label={`${title}, ${pageLabel || "pages"}. Use the Previous and Next buttons or the arrow keys to turn pages.`} />
       </div>
       {status.kind === "book" && (
-        <div className="flex items-center gap-3 text-sm text-ink-700">
+        <div className="flex flex-wrap items-center justify-center gap-3 text-sm text-ink-700">
           <button onClick={prev} disabled={current === 0} aria-label="Previous page" className="rounded-full border border-ink-200 bg-white px-4 py-1.5 font-semibold hover:bg-ink-100 disabled:opacity-40" type="button">
             ← Previous
           </button>
@@ -570,12 +581,46 @@ export function Flipbook({ src, title, watermark, track, onProgress, followPage,
                 if (reading) {
                   setReading(false);
                   setSpeaking(null);
-                } else setReading(true);
+                } else {
+                  setAiReading(false);
+                  setReading(true);
+                }
               }}
               aria-pressed={reading}
               className={`ml-2 rounded-full px-4 py-1.5 font-semibold ${reading ? "bg-amber-300 text-ink-950" : "bg-ink-900 text-white hover:bg-ink-700"}`}
             >
               {reading ? (speaking ? `Reading page ${speaking}… · Stop` : "Turning the page… · Stop") : "🔊 Read to me"}
+            </button>
+          )}
+          {ai && doc && (
+            <ReadAloud
+              doc={doc}
+              ai={ai}
+              pages={shownPages}
+              atEnd={shownPages[shownPages.length - 1] >= total}
+              onNext={next}
+              recording={narration}
+              playing={aiReading}
+              setPlaying={(on) => {
+                if (on) {
+                  setReading(false);
+                  setSpeaking(null);
+                }
+                setAiReading(on);
+              }}
+            />
+          )}
+          {ai && buddy && doc && (
+            <button
+              type="button"
+              onClick={() => {
+                setAiReading(false);
+                setReading(false);
+                setBuddyOpen(true);
+              }}
+              className="ml-2 rounded-full bg-[#f7b733] px-4 py-1.5 font-extrabold text-ink-950 hover:brightness-95"
+            >
+              🦉 Ask Buddy
             </button>
           )}
         </div>

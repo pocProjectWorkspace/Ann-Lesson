@@ -10,6 +10,11 @@ What to do, in order, before the first real school uses the platform. Items mark
 - [ ] **(you)** Confirm the first nightly run succeeded: GitHub → Actions → "Nightly database backup" should be green tomorrow morning, and the owner home page should list a dump.
 - [ ] Object storage: Cloudflare R2 has no object versioning. Books are only ever deleted by an explicit admin action, and the database dump records which files exist. For belt and braces, enable **R2 → bucket → Settings → Object lifecycle** with no expiry rule (the default), and keep the R2 token scoped to the single bucket as it is now.
 - [ ] **(you)** Turn on two-factor authentication on the Railway, Cloudflare and GitHub accounts that hold production.
+- [ ] **(you)** AI assistants: create an Anthropic API key (console.anthropic.com, a workspace with a monthly spend limit), set `ANTHROPIC_API_KEY` on Railway, and check a lesson plan works on one book. Then in that lesson's AI studio press **Prepare this book** (children only hear pages a teacher prepared) and check read-aloud and Reading Buddy as a student.
+- [ ] **(you)** Scheduled AI runs: generate a token (`npm run secret` in `web/`), set it as `CRON_TOKEN` on Railway and as the `CRON_TOKEN` repository secret in GitHub. Then GitHub → Actions → "Scheduled AI assistants" → Run workflow with `weekly` and confirm it is green (it only queues the work; the class page shows the summary a minute or two later).
+- [ ] **(you)** Separate backup bucket: create a second R2 bucket (with object lock or versioning) and an API token scoped to it only. Set `BACKUP_S3_BUCKET`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` on Railway (and `BACKUP_KEEP_DAYS=0` plus a 30-day lifecycle rule if you use object lock). Press **Back up now** and check the dump lands there.
+- [ ] **(you)** Restore drill before go-live: download last night's dump and restore it into a scratch database (`docs/DEPLOY-RAILWAY.md`, "Backups and restore"); note how long it took. The procedure was rehearsed locally on 2026-12-11 (row counts matched); it has not yet been done against production.
+- [ ] **(you)** Check each school's plan on its owner page: AI on, the monthly allowance, and priority support where sold.
 
 ## 2. Single sign-on round trip with a real provider
 

@@ -20,19 +20,32 @@ export type StoredObject = { key: string };
 const driver = process.env.STORAGE_DRIVER === "s3" ? "s3" : "local";
 const uploadDir = path.resolve(process.cwd(), process.env.UPLOAD_DIR || "./uploads");
 
-let s3: S3Client | null = null;
-function s3Client() {
-  if (!s3) {
-    s3 = new S3Client({
-      region: process.env.S3_REGION || "auto",
-      endpoint: process.env.S3_ENDPOINT || undefined,
-      forcePathStyle: !!process.env.S3_ENDPOINT,
-      credentials: { accessKeyId: process.env.S3_ACCESS_KEY_ID ?? "", secretAccessKey: process.env.S3_SECRET_ACCESS_KEY ?? "" },
+/**
+ * "main" holds the books and recordings. "backup" holds database dumps: when BACKUP_S3_BUCKET
+ * is set it is a separate bucket with its own key (BACKUP_S3_*; endpoint and region default
+ * to the main ones), so the app's everyday key cannot delete the backups. Unset, dumps go to
+ * the main bucket as before.
+ */
+export type Store = "main" | "backup";
+const backupSeparate = () => !!process.env.BACKUP_S3_BUCKET;
+const env = (store: Store, name: string) => (store === "backup" && backupSeparate() ? process.env[`BACKUP_S3_${name}`] || (name === "ENDPOINT" || name === "REGION" ? process.env[`S3_${name}`] : undefined) : process.env[`S3_${name}`]);
+
+const clients = new Map<Store, S3Client>();
+function s3Client(store: Store = "main") {
+  const key: Store = store === "backup" && backupSeparate() ? "backup" : "main";
+  let c = clients.get(key);
+  if (!c) {
+    c = new S3Client({
+      region: env(key, "REGION") || "auto",
+      endpoint: env(key, "ENDPOINT") || undefined,
+      forcePathStyle: !!env(key, "ENDPOINT"),
+      credentials: { accessKeyId: env(key, "ACCESS_KEY_ID") ?? "", secretAccessKey: env(key, "SECRET_ACCESS_KEY") ?? "" },
     });
+    clients.set(key, c);
   }
-  return s3;
+  return c;
 }
-const bucket = () => process.env.S3_BUCKET ?? "";
+const bucket = (store: Store = "main") => env(store, "BUCKET") ?? "";
 
 export function makeKey(schoolId: string, lessonId: string, fileName: string) {
   const safe = fileName.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-80);
@@ -51,11 +64,11 @@ export async function putObject(key: string, body: Buffer, contentType: string):
 }
 
 /** Stream an upload to storage without holding the whole file in memory. */
-export async function putObjectStream(key: string, body: ReadableStream<Uint8Array>, contentType: string, sizeHint?: number): Promise<StoredObject> {
+export async function putObjectStream(key: string, body: ReadableStream<Uint8Array>, contentType: string, sizeHint?: number, store: Store = "main"): Promise<StoredObject> {
   if (driver === "s3") {
     const upload = new Upload({
-      client: s3Client(),
-      params: { Bucket: bucket(), Key: key, Body: Readable.fromWeb(body as import("stream/web").ReadableStream<Uint8Array>), ContentType: contentType, ContentLength: sizeHint },
+      client: s3Client(store),
+      params: { Bucket: bucket(store), Key: key, Body: Readable.fromWeb(body as import("stream/web").ReadableStream<Uint8Array>), ContentType: contentType, ContentLength: sizeHint },
       queueSize: 3,
       partSize: 8 * 1024 * 1024,
     });
@@ -93,12 +106,12 @@ export async function deleteObject(key: string) {
 }
 
 /** Objects under a prefix (key, size, last modified). Local: files under UPLOAD_DIR/prefix. */
-export async function listObjects(prefix: string): Promise<{ key: string; size: number; lastModified: Date }[]> {
+export async function listObjects(prefix: string, store: Store = "main"): Promise<{ key: string; size: number; lastModified: Date }[]> {
   if (driver === "s3") {
     const out: { key: string; size: number; lastModified: Date }[] = [];
     let token: string | undefined;
     do {
-      const r = await s3Client().send(new ListObjectsV2Command({ Bucket: bucket(), Prefix: prefix, ContinuationToken: token }));
+      const r = await s3Client(store).send(new ListObjectsV2Command({ Bucket: bucket(store), Prefix: prefix, ContinuationToken: token }));
       for (const o of r.Contents ?? []) if (o.Key) out.push({ key: o.Key, size: o.Size ?? 0, lastModified: o.LastModified ?? new Date(0) });
       token = r.IsTruncated ? r.NextContinuationToken : undefined;
     } while (token);
@@ -114,10 +127,10 @@ export async function listObjects(prefix: string): Promise<{ key: string; size: 
   }
 }
 
-export async function deleteObjects(keys: string[]) {
+export async function deleteObjects(keys: string[], store: Store = "main") {
   if (!keys.length) return;
   if (driver === "s3") {
-    for (let i = 0; i < keys.length; i += 1000) await s3Client().send(new DeleteObjectsCommand({ Bucket: bucket(), Delete: { Objects: keys.slice(i, i + 1000).map((Key) => ({ Key })) } }));
+    for (let i = 0; i < keys.length; i += 1000) await s3Client(store).send(new DeleteObjectsCommand({ Bucket: bucket(store), Delete: { Objects: keys.slice(i, i + 1000).map((Key) => ({ Key })) } }));
   } else {
     await Promise.all(keys.map((k) => unlink(path.join(uploadDir, k)).catch(() => {})));
   }

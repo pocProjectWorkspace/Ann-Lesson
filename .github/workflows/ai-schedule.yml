@@ -1,0 +1,33 @@
+name: Scheduled AI assistants
+
+# Asks the production app to write each class's weekly summary for teachers (Sunday
+# evening UAE time, ready for Monday) and to draft last month's parent reports on the
+# 1st. Drafts are never sent automatically: teachers read and send them. See
+# web/src/app/api/cron/ai/route.ts.
+on:
+  schedule:
+    - cron: "0 15 * * 0" # Sundays 15:00 UTC = 19:00 Gulf time
+    - cron: "0 3 1 * *" # 1st of the month, 03:00 UTC
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "weekly or monthly"
+        required: true
+        default: weekly
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Call the app
+        env:
+          APP_URL: ${{ vars.APP_URL || 'https://ann-lesson-production.up.railway.app' }}
+          CRON_TOKEN: ${{ secrets.CRON_TOKEN }}
+          JOB: ${{ github.event.inputs.job || (github.event.schedule == '0 3 1 * *' && 'monthly' || 'weekly') }}
+        run: |
+          set -euo pipefail
+          test -n "$CRON_TOKEN" || { echo "CRON_TOKEN secret is not set"; exit 1; }
+          code=$(curl -sS -o out.json -w '%{http_code}' --max-time 900 -X POST -H "x-cron-token: $CRON_TOKEN" "$APP_URL/api/cron/ai?job=$JOB")
+          cat out.json; echo
+          test "$code" = "200" || { echo "AI $JOB run failed with HTTP $code"; exit 1; }

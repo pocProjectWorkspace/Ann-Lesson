@@ -11,6 +11,7 @@ import { BookCover } from "@/components/child/book-cover";
 import { WeekSuns } from "@/components/child/week-suns";
 import { Empty } from "@/components/ui";
 import { now } from "@/lib/time";
+import { QuizzesForYou } from "@/components/ai/quizzes-for-you";
 
 function greeting(d: Date) {
   const h = d.getHours();
@@ -61,6 +62,8 @@ export default async function StudentHome() {
       </div>
 
       <LiveBanner classId={home.class.id} />
+
+      <QuizzesForYou studentId={session.userId} />
 
       {cont && (
         <Link href={`/student/lessons/${cont.id}`} className="group mt-6 flex items-center gap-5 rounded-[26px] border-2 border-accent/30 bg-white px-5 py-4 shadow-card transition hover:-translate-y-0.5 hover:shadow-lift sm:px-6">

@@ -86,6 +86,9 @@ export async function createSchool(_prev: ActionState, formData: FormData): Prom
       maxStudents: plan.maxStudents,
       maxTeachers: plan.maxTeachers,
       maxStorageMb: plan.maxStorageMb,
+      aiEnabled: plan.aiEnabled,
+      aiMonthlyLimit: plan.aiMonthlyLimit,
+      prioritySupport: plan.prioritySupport,
       ...sso.data,
       // The first admin is the break-glass account: a local password that always works.
       users: { create: { role: "SCHOOL_ADMIN", name: d.adminName, username: d.adminUsername, email: d.adminEmail || null, passwordHash: await hashPassword(d.adminPassword), isBreakGlass: true } },
@@ -192,6 +195,9 @@ const planSchema = z.object({
   maxStudents: z.coerce.number().int().min(0).max(1_000_000),
   maxTeachers: z.coerce.number().int().min(0).max(100_000),
   maxStorageMb: z.coerce.number().int().min(0).max(10_000_000),
+  aiEnabled: z.string().optional(),
+  aiMonthlyLimit: z.coerce.number().int().min(0).max(10_000_000),
+  prioritySupport: z.string().optional(),
 });
 
 export async function updateSchoolPlan(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -203,13 +209,13 @@ export async function updateSchoolPlan(_prev: ActionState, formData: FormData): 
   if (!school) return { error: "School not found" };
   const expires = d.planExpiresAt ? new Date(d.planExpiresAt) : null;
   if (d.planExpiresAt && Number.isNaN(expires!.getTime())) return { error: "Expiry date is not valid" };
-  await db.school.update({ where: { id: school.id }, data: { plan: d.plan, planExpiresAt: expires, maxStudents: d.maxStudents, maxTeachers: d.maxTeachers, maxStorageMb: d.maxStorageMb } });
+  await db.school.update({ where: { id: school.id }, data: { plan: d.plan, planExpiresAt: expires, maxStudents: d.maxStudents, maxTeachers: d.maxTeachers, maxStorageMb: d.maxStorageMb, aiEnabled: d.aiEnabled === "on", aiMonthlyLimit: d.aiMonthlyLimit, prioritySupport: d.prioritySupport === "on" } });
   await audit(session, {
     schoolId: school.id,
     action: "school.plan.update",
     targetType: "School",
     targetId: school.id,
-    summary: `Set ${school.name} to ${PLANS[d.plan as PlanKey].label}${expires ? ` until ${expires.toISOString().slice(0, 10)}` : ""}, limits ${d.maxStudents} students, ${d.maxTeachers} teachers, ${d.maxStorageMb} MB`,
+    summary: `Set ${school.name} to ${PLANS[d.plan as PlanKey].label}${expires ? ` until ${expires.toISOString().slice(0, 10)}` : ""}, limits ${d.maxStudents} students, ${d.maxTeachers} teachers, ${d.maxStorageMb} MB, AI ${d.aiEnabled === "on" ? `on (${d.aiMonthlyLimit}/month)` : "off"}, ${d.prioritySupport === "on" ? "priority" : "standard"} support`,
   });
   const admins = await db.user.findMany({ where: { schoolId: school.id, role: "SCHOOL_ADMIN" }, select: { id: true } });
   await notifyUsers(admins.map((a) => a.id), { title: `Your plan is now ${PLANS[d.plan as PlanKey].label}`, href: "/school/billing" });
@@ -226,7 +232,7 @@ export async function applyPlanPreset(formData: FormData) {
   const p = PLANS[parsed.data.plan];
   const school = await db.school.update({
     where: { id: parsed.data.schoolId },
-    data: { plan: parsed.data.plan, planExpiresAt: new Date(Date.now() + p.days * 86_400_000), maxStudents: p.maxStudents, maxTeachers: p.maxTeachers, maxStorageMb: p.maxStorageMb },
+    data: { plan: parsed.data.plan, planExpiresAt: new Date(Date.now() + p.days * 86_400_000), maxStudents: p.maxStudents, maxTeachers: p.maxTeachers, maxStorageMb: p.maxStorageMb, aiEnabled: p.aiEnabled, aiMonthlyLimit: p.aiMonthlyLimit, prioritySupport: p.prioritySupport },
   });
   await audit(session, { schoolId: school.id, action: "school.plan.update", targetType: "School", targetId: school.id, summary: `Applied ${p.label} preset to ${school.name} for ${p.days} days` });
   revalidatePath(`/admin/schools/${school.id}`);

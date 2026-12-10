@@ -7,6 +7,7 @@ export function navFor(role: Role): NavItem[] {
     case "SUPER_ADMIN":
       return [
         { href: "/admin", label: "Schools", exact: true },
+        { href: "/admin/support", label: "Support queue" },
         { href: "/admin/audit", label: "Activity" },
       ];
     case "SCHOOL_ADMIN":
@@ -18,9 +19,13 @@ export function navFor(role: Role): NavItem[] {
         { href: "/school/families", label: "Families" },
         { href: "/school/billing", label: "Plan & billing" },
         { href: "/school/audit", label: "Activity" },
+        { href: "/support", label: "Support" },
       ];
     case "TEACHER":
-      return [{ href: "/teacher", label: "My classes" }];
+      return [
+        { href: "/teacher", label: "My classes" },
+        { href: "/support", label: "Support" },
+      ];
     case "STUDENT":
       return [{ href: "/student", label: "My lessons" }];
     case "PARENT":

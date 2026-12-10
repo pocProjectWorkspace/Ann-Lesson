@@ -4,6 +4,7 @@ import { familyOverview } from "@/lib/family";
 import { Empty } from "@/components/ui";
 import { now } from "@/lib/time";
 import { StrokeThumb } from "@/components/live/stroke-thumb";
+import { ParentReportNote } from "@/components/ai/parent-report-note";
 
 function greeting(d: Date) {
   const h = d.getHours();
@@ -75,6 +76,7 @@ export default async function FamilyHome() {
                     <Stat label="Pages this week" value={c.week.pages} />
                     <Stat label="Books finished" value={`${c.books.finished} / ${c.books.total}`} />
                   </dl>
+                  {c.latestReport && <ParentReportNote firstName={c.firstName} report={c.latestReport} />}
                 </div>
 
                 <div className="space-y-4">

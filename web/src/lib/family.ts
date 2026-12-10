@@ -5,6 +5,7 @@ import { studentGrades } from "./grades";
 import { studentStickers } from "./stickers";
 import { notifyUsers } from "./notify";
 import { addDays, dayString } from "./streaks";
+import { monthLabel } from "./ai/periods";
 
 /**
  * Parent companion. A parent is a user with role PARENT linked to one or more children
@@ -92,10 +93,20 @@ async function childView(studentId: string) {
   };
 }
 
+/** The latest sent progress note (lib/ai/parent-reports.ts) for each of these children. */
+async function latestReports(studentIds: string[]) {
+  if (!studentIds.length) return new Map<string, { month: string; monthLabel: string; body: string; bodyAr: string | null; sentAt: string }>();
+  const rows = await db.parentReport.findMany({ where: { studentId: { in: studentIds }, status: "SENT" }, orderBy: { month: "desc" }, select: { studentId: true, month: true, body: true, bodyAr: true, sentAt: true } });
+  const out = new Map<string, { month: string; monthLabel: string; body: string; bodyAr: string | null; sentAt: string }>();
+  for (const r of rows) if (!out.has(r.studentId)) out.set(r.studentId, { month: r.month, monthLabel: monthLabel(r.month), body: r.body, bodyAr: r.bodyAr, sentAt: (r.sentAt ?? new Date()).toISOString() });
+  return out;
+}
+
 /** Everything the family page shows: every linked child, in name order. */
 export async function familyOverview(parentId: string) {
   const ids = await childIdsOf(parentId);
-  const children = (await Promise.all(ids.map(childView))).filter((c): c is NonNullable<typeof c> => !!c);
+  const [views, reports] = await Promise.all([Promise.all(ids.map(childView)), latestReports(ids)]);
+  const children = views.filter((c): c is NonNullable<typeof c> => !!c).map((c) => ({ ...c, latestReport: reports.get(c.id) ?? null }));
   return children.sort((a, b) => a.name.localeCompare(b.name));
 }
 

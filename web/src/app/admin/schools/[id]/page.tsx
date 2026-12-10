@@ -10,6 +10,7 @@ import { SsoFields } from "@/components/sso-fields";
 import { providerLabel, ssoConfigured, type AuthMode } from "@/lib/sso";
 import { formatDate } from "@/lib/utils";
 import { daysFromNow, now } from "@/lib/time";
+import { aiUsageThisMonth } from "@/lib/ai/usage";
 
 function money(cents: number, currency: string) {
   try {
@@ -34,7 +35,7 @@ export default async function SchoolDetail({ params }: { params: Promise<{ id: s
   });
   if (!school) notFound();
   const status = await planStatus(school);
-  const blockers = await schoolDeleteBlockers(school.id);
+  const [blockers, usage] = await Promise.all([schoolDeleteBlockers(school.id), aiUsageThisMonth(school.id)]);
   const admins = school.users;
   const in30 = daysFromNow(30);
 
@@ -100,7 +101,35 @@ export default async function SchoolDetail({ params }: { params: Promise<{ id: s
               <Field label="Storage (MB)">
                 <Input name="maxStorageMb" type="number" min={0} defaultValue={school.maxStorageMb} />
               </Field>
+              <Field label="AI requests per month" hint="Page reads, plans, quizzes, buddy answers, reports. 0 stops AI.">
+                <Input name="aiMonthlyLimit" type="number" min={0} defaultValue={school.aiMonthlyLimit} />
+              </Field>
+              <div className="space-y-2 self-end pb-2 text-sm text-ink-700">
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" name="aiEnabled" defaultChecked={school.aiEnabled} className="h-4 w-4" /> AI assistants on
+                </label>
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" name="prioritySupport" defaultChecked={school.prioritySupport} className="h-4 w-4" /> Priority support
+                </label>
+              </div>
             </ActionForm>
+          </Card>
+
+          <Card title="AI this month" description={`${usage.requests} of ${school.aiMonthlyLimit} requests used${school.aiEnabled ? "" : ", AI is switched off"} · ${usage.inputTokens.toLocaleString()} tokens in, ${usage.outputTokens.toLocaleString()} out`}>
+            {usage.features.length === 0 ? (
+              <Empty>No AI requests yet this month.</Empty>
+            ) : (
+              <Table head={["Assistant", "Requests", "Tokens in", "Tokens out"]}>
+                {usage.features.map((f) => (
+                  <tr key={f.feature}>
+                    <Td className="font-semibold">{f.label}</Td>
+                    <Td>{f.requests}</Td>
+                    <Td>{f.inputTokens.toLocaleString()}</Td>
+                    <Td>{f.outputTokens.toLocaleString()}</Td>
+                  </tr>
+                ))}
+              </Table>
+            )}
           </Card>
 
           <Card title="Invoices" description={school.invoices.some((i) => !i.paidAt) ? `${school.invoices.filter((i) => !i.paidAt).length} unpaid` : "Nothing outstanding"} padded={false}>

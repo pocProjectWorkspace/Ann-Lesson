@@ -8,10 +8,10 @@ import type { ActionState } from "@/lib/utils";
 
 type Variant = "primary" | "secondary" | "danger" | "ghost";
 
-export function SubmitButton({ children, variant, className, ariaLabel }: { children: ReactNode; variant?: Variant; className?: string; ariaLabel?: string }) {
+export function SubmitButton({ children, variant, className, ariaLabel, formAction }: { children: ReactNode; variant?: Variant; className?: string; ariaLabel?: string; formAction?: (formData: FormData) => Promise<void> }) {
   const { pending } = useFormStatus();
   return (
-    <Button type="submit" disabled={pending} variant={variant} className={className} aria-label={ariaLabel} aria-busy={pending}>
+    <Button type="submit" disabled={pending} variant={variant} className={className} aria-label={ariaLabel} aria-busy={pending} formAction={formAction}>
       {pending ? "Saving…" : children}
     </Button>
   );

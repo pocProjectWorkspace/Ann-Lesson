@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { Flipbook, type Narration, type ReadingTrack } from "./flipbook";
+import type { AiViewer } from "./ai/page-text-client";
 
 type Mode = "book" | "scroll";
 const STORAGE_KEY = "lp.viewerMode";
@@ -39,7 +40,7 @@ function subscribe(cb: () => void) {
  * never handed to the browser's own viewer. (Determined viewers can still
  * screenshot pages; this is deterrence, not DRM.)
  */
-export function PdfViewer({ fileId, title, viewerName, restricted = false, track, narration }: { fileId: string; title: string; viewerName?: string; restricted?: boolean; track?: ReadingTrack; narration?: Narration }) {
+export function PdfViewer({ fileId, title, viewerName, restricted = false, track, narration, ai, buddy }: { fileId: string; title: string; viewerName?: string; restricted?: boolean; track?: ReadingTrack; narration?: Narration; ai?: AiViewer; buddy?: boolean }) {
   const src = `/api/files/${fileId}`;
   const saved = useSyncExternalStore(subscribe, readMode, () => "book" as Mode);
   const mode: Mode = restricted ? "book" : saved;
@@ -74,7 +75,7 @@ export function PdfViewer({ fileId, title, viewerName, restricted = false, track
       </header>
       <div className="p-2 sm:p-3">
         {mode === "book" ? (
-          <Flipbook key={fileId} src={src} title={title} watermark={restricted ? viewerName : undefined} track={track} narration={narration} />
+          <Flipbook key={fileId} src={src} title={title} watermark={restricted ? viewerName : undefined} track={track} narration={narration} ai={ai} buddy={buddy} />
         ) : (
           <iframe src={`${src}#toolbar=0&navpanes=0`} title={title} className="h-[75vh] w-full rounded-lg bg-ink-100" />
         )}

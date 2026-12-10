@@ -15,6 +15,7 @@ export default async function LessonInsights({ params }: { params: Promise<{ id:
   if (!teaches) notFound();
   const ins = await lessonInsights(id);
   if (!ins) notFound();
+  const questions = await db.buddyQuestion.findMany({ where: { lessonId: id }, orderBy: { createdAt: "desc" }, take: 50, select: { id: true, page: true, question: true, answer: true, createdAt: true, student: { select: { name: true } } } });
   const n = ins.studentCount;
   const maxMs = Math.max(1, ...ins.pages.map((p) => p.avgMs ?? 0));
 
@@ -87,6 +88,29 @@ export default async function LessonInsights({ params }: { params: Promise<{ id:
           </div>
         </>
       )}
+
+      <div className="mt-6">
+        <Card title="Reading Buddy questions" description="What children asked the reading buddy about this book, newest first, with the answer they were given. A question that comes up often is worth talking about in class." padded={false}>
+          {questions.length === 0 ? (
+            <p className="border-t border-ink-100 px-5 py-4 text-sm text-ink-500">No questions yet. Children see the 🦉 Ask Buddy button while they read.</p>
+          ) : (
+            <ol className="border-t border-ink-100" aria-label="Questions children asked">
+              {questions.map((q) => (
+                <li key={q.id} className="border-t border-ink-100 px-5 py-3 first:border-t-0">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-xs text-ink-500">
+                    <span>
+                      <span className="font-semibold text-ink-900">{q.student.name}</span> · page {q.page}
+                    </span>
+                    <span>{formatDate(q.createdAt)}</span>
+                  </div>
+                  <p dir="auto" className="mt-1 text-sm font-semibold text-ink-900">“{q.question}”</p>
+                  <p dir="auto" className="mt-0.5 text-sm text-ink-600">🦉 {q.answer}</p>
+                </li>
+              ))}
+            </ol>
+          )}
+        </Card>
+      </div>
     </>
   );
 }

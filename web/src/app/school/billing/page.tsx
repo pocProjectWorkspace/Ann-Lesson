@@ -4,6 +4,8 @@ import { planStatus } from "@/lib/plans";
 import { Badge, Card, Empty, PageHeader, ProgressBar, Stat, Table, Td } from "@/components/ui";
 import { formatDate } from "@/lib/utils";
 import { now } from "@/lib/time";
+import { aiAllowance } from "@/lib/ai/client";
+import Link from "next/link";
 
 function money(cents: number, currency: string) {
   try {
@@ -16,7 +18,7 @@ function money(cents: number, currency: string) {
 export default async function BillingPage() {
   const { schoolId } = await requireSchoolRole("SCHOOL_ADMIN");
   const school = await db.school.findUniqueOrThrow({ where: { id: schoolId } });
-  const [status, invoices] = await Promise.all([planStatus(school), db.invoice.findMany({ where: { schoolId }, orderBy: { issuedAt: "desc" } })]);
+  const [status, invoices, ai] = await Promise.all([planStatus(school), db.invoice.findMany({ where: { schoolId }, orderBy: { issuedAt: "desc" } }), aiAllowance(schoolId)]);
   const due = invoices.filter((i) => !i.paidAt);
   const pct = (used: number, max: number) => (max ? Math.min(100, (used / max) * 100) : 0);
 
@@ -59,7 +61,27 @@ export default async function BillingPage() {
                 <ProgressBar value={pct(used as number, max as number)} label={`${label} used`} />
               </div>
             ))}
+            <div>
+              <div className="mb-1 flex justify-between text-sm">
+                <span className="text-ink-700">AI requests this month</span>
+                <span className="text-ink-500">{ai.enabled ? `${ai.used} / ${ai.limit}` : "Off"}</span>
+              </div>
+              {ai.enabled && <ProgressBar value={pct(ai.used, ai.limit)} label="AI requests used" />}
+            </div>
           </div>
+          <dl className="mt-5 space-y-2 border-t border-ink-100 pt-4 text-sm">
+            <div className="flex justify-between gap-3">
+              <dt className="text-ink-700">AI assistants</dt>
+              <dd className="text-right text-ink-900">{!ai.enabled ? "Not on your plan" : !ai.configured ? "On, being set up" : "On"}</dd>
+            </div>
+            <div className="flex justify-between gap-3">
+              <dt className="text-ink-700">Support</dt>
+              <dd className="text-right text-ink-900">
+                <Link href="/support" className="underline-offset-2 hover:underline">{school.prioritySupport ? "Priority, reply within 4 working hours" : "Standard, reply within 2 working days"}</Link>
+              </dd>
+            </div>
+          </dl>
+          <p className="mt-3 text-xs text-ink-500">AI requests reset on the 1st of each month.</p>
         </Card>
 
         <Card title="Invoices" description={due.length ? `${due.length} awaiting payment` : "Nothing outstanding"} padded={false}>

@@ -222,6 +222,7 @@ export default function HomeScreen() {
                     ))}
                   </View>
                 ) : null}
+                {c.latestReport ? <ReportNote firstName={c.firstName} report={c.latestReport} /> : null}
               </SpineCard>
             ))
           ))}
@@ -284,5 +285,26 @@ function LiveJoinCard({ classId }: { classId: string }) {
         <Text style={{ fontWeight: "700", color: palette.ink950, fontSize: 16, fontFamily: "serif" }}>{state.follow ? "Join the class and follow along" : "Open the book your teacher is showing"}</Text>
       </View>
     </Pressable>
+  );
+}
+
+/** The teacher's latest monthly note for a child, with an English / Arabic switch. */
+function ReportNote({ firstName, report }: { firstName: string; report: { monthLabel: string; body: string; bodyAr: string | null } }) {
+  const [ar, setAr] = useState(false);
+  const showAr = ar && !!report.bodyAr;
+  return (
+    <View style={{ marginTop: 12, borderRadius: 12, backgroundColor: "#f6f2ea", padding: 12 }}>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+        <Text style={{ fontWeight: "700", color: palette.ink950, fontSize: 13, flex: 1 }}>
+          {firstName}&apos;s note for {report.monthLabel}
+        </Text>
+        {report.bodyAr ? (
+          <Pressable onPress={() => setAr((v) => !v)} accessibilityRole="button" accessibilityLabel={ar ? "Show in English" : "Show in Arabic"} style={{ borderRadius: 999, borderWidth: 1, borderColor: "#d6cfc2", paddingHorizontal: 10, paddingVertical: 3 }}>
+            <Text style={{ fontSize: 12, fontWeight: "700", color: palette.ink900 }}>{ar ? "English" : "العربية"}</Text>
+          </Pressable>
+        ) : null}
+      </View>
+      <Text style={{ marginTop: 6, color: palette.ink900, lineHeight: 20, writingDirection: showAr ? "rtl" : "ltr", textAlign: showAr ? "right" : "left" }}>{showAr ? report.bodyAr : report.body}</Text>
+    </View>
   );
 }

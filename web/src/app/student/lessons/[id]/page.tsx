@@ -3,9 +3,11 @@ import { notFound } from "next/navigation";
 import { requireSchoolRole } from "@/lib/auth";
 import { lessonForUser } from "@/lib/data";
 import { narrationFor } from "@/lib/narration";
+import { aiViewerFor } from "@/lib/ai/viewer";
 import { Empty, PageHeader } from "@/components/ui";
 import { FollowingBook } from "@/components/live/follow-teacher";
 import { LearntForm } from "./learnt-form";
+import { PracticeLink, QuizzesForYou } from "@/components/ai/quizzes-for-you";
 
 export default async function StudentLesson({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ file?: string }> }) {
   const session = await requireSchoolRole("STUDENT");
@@ -15,6 +17,7 @@ export default async function StudentLesson({ params, searchParams }: { params: 
   if (!lesson) notFound();
   const current = lesson.files.find((f) => f.id === fileParam) ?? lesson.files[0];
   const narration = current ? await narrationFor(current.id) : undefined;
+  const ai = current ? await aiViewerFor(session.schoolId, current.id) : undefined;
 
   return (
     <>
@@ -22,7 +25,10 @@ export default async function StudentLesson({ params, searchParams }: { params: 
         crumbs={[{ href: "/student", label: "My subjects" }, { href: `/student/subjects/${lesson.subject.id}`, label: lesson.subject.name }, { label: `Lesson ${lesson.position}` }]}
         title={lesson.title}
         subtitle={lesson.description ?? undefined}
-        actions={<LearntForm lessonId={lesson.id} learnt={lesson.progress.learnt} confirmed={!!lesson.progress.confirmedAt} finished={lesson.progress.finished} percent={lesson.progress.percent} pageCount={lesson.progress.pageCount} />}
+        actions={<>
+          <PracticeLink studentId={session.userId} lessonId={lesson.id} />
+          <LearntForm lessonId={lesson.id} learnt={lesson.progress.learnt} confirmed={!!lesson.progress.confirmedAt} finished={lesson.progress.finished} percent={lesson.progress.percent} pageCount={lesson.progress.pageCount} />
+        </>}
       />
 
       {lesson.files.length > 1 && (
@@ -42,12 +48,14 @@ export default async function StudentLesson({ params, searchParams }: { params: 
             {narration && <span className="shrink-0 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-900">Your teacher can read this to you</span>}
           </header>
           <div className="p-2 sm:p-3">
-            <FollowingBook classId={lesson.class.id} lessonId={lesson.id} fileId={current.id} src={`/api/files/${current.id}`} title={current.fileName} watermark={session.name} track={{ lessonId: lesson.id, startPage: lesson.progress.lastPage || 1 }} hrefTemplate="/student/lessons/{lessonId}?file={fileId}" narration={narration} colouring={{ lessonId: lesson.id, fileId: current.id }} />
+            <FollowingBook classId={lesson.class.id} lessonId={lesson.id} fileId={current.id} src={`/api/files/${current.id}`} title={current.fileName} watermark={session.name} track={{ lessonId: lesson.id, startPage: lesson.progress.lastPage || 1 }} hrefTemplate="/student/lessons/{lessonId}?file={fileId}" narration={narration} colouring={{ lessonId: lesson.id, fileId: current.id }} ai={ai} buddy />
           </div>
         </section>
       ) : (
         <Empty>This lesson has no PDF yet.</Empty>
       )}
+
+      <QuizzesForYou studentId={session.userId} lessonId={lesson.id} />
 
       <nav aria-label="Previous and next lesson" className="mt-6 grid gap-3 sm:grid-cols-2">
         {lesson.prev ? (

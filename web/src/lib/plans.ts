@@ -4,10 +4,11 @@ import { db } from "./db";
 
 // Storage allowances assume scanned picture-book PDFs of 50–400 MB each.
 export const PLANS = {
-  TRIAL: { label: "Trial", maxStudents: 50, maxTeachers: 5, maxStorageMb: 5 * 1024, days: 30 },
-  BASIC: { label: "Basic", maxStudents: 500, maxTeachers: 40, maxStorageMb: 25 * 1024, days: 365 },
-  PRO: { label: "Pro", maxStudents: 100_000, maxTeachers: 5_000, maxStorageMb: 100 * 1024, days: 365 },
-  CUSTOM: { label: "Custom", maxStudents: 0, maxTeachers: 0, maxStorageMb: 0, days: 0 },
+  // aiMonthlyLimit: AI requests per calendar month (page reads, plans, quizzes, buddy answers, reports).
+  TRIAL: { label: "Trial", maxStudents: 50, maxTeachers: 5, maxStorageMb: 5 * 1024, days: 30, aiEnabled: true, aiMonthlyLimit: 300, prioritySupport: false },
+  BASIC: { label: "Basic", maxStudents: 500, maxTeachers: 40, maxStorageMb: 25 * 1024, days: 365, aiEnabled: true, aiMonthlyLimit: 3000, prioritySupport: false },
+  PRO: { label: "Pro", maxStudents: 100_000, maxTeachers: 5_000, maxStorageMb: 100 * 1024, days: 365, aiEnabled: true, aiMonthlyLimit: 15000, prioritySupport: true },
+  CUSTOM: { label: "Custom", maxStudents: 0, maxTeachers: 0, maxStorageMb: 0, days: 0, aiEnabled: true, aiMonthlyLimit: 0, prioritySupport: false },
 } as const;
 export type PlanKey = keyof typeof PLANS;
 export const planKeys = Object.keys(PLANS) as PlanKey[];
