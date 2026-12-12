@@ -14,14 +14,14 @@ import { audienceOf, budgetRefusal, familyCap, PER_USER_PER_MINUTE, supportsFall
  * callers get typed data, never free text to parse), records the tokens used, and turns
  * every failure into an AiError with a message fit for a teacher or a child.
  *
- * Two tiers: "deep" (AI_MODEL, default claude-opus-5) for teacher tools and background
+ * Two tiers: "deep" (AI_MODEL, default claude-opus-5-5) for teacher tools and background
  * jobs, and "fast" (AI_FAST_MODEL, default claude-sonnet-5) for what a child or parent
  * waits for on screen: short timeout, no retries.
  *
  * ANTHROPIC_API_KEY switches AI on for the deployment. AI_FAKE=1 (development and tests
  * only) answers with each caller's `fake` sample instead of calling Claude.
  */
-export const AI_MODEL = process.env.AI_MODEL || "claude-opus-5";
+export const AI_MODEL = process.env.AI_MODEL || "claude-opus-5-5";
 export const AI_FAST_MODEL = process.env.AI_FAST_MODEL || "claude-sonnet-5";
 
 export class AiError extends Error {

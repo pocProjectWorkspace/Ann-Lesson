@@ -25,7 +25,7 @@ This project uses [`next/font`](https://nextjs.org/docs/app/building-your-applic
 Built on Claude (Anthropic API) through one door, `src/lib/ai/client.ts`, which checks the
 school's switch, reserves one request from the monthly allowance under a per-school lock
 (so parallel requests cannot overshoot it), asks for a structured answer, and records every
-request in `AiUsage`. Two model tiers: `AI_MODEL` (default `claude-opus-5`) for teacher
+request in `AiUsage`. Two model tiers: `AI_MODEL` (default `claude-opus-5-5`) for teacher
 tools and background jobs, and `AI_FAST_MODEL` (default `claude-sonnet-5`, 30 s timeout, no
 retries) for what children and parents wait for.
 

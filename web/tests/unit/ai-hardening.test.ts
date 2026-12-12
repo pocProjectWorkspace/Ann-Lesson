@@ -24,7 +24,7 @@ describe("AI budget", () => {
   });
 
   it("asks for refusal fallbacks only on models that offer them", () => {
-    expect(supportsFallbacks("claude-opus-5")).toBe(true);
+    expect(supportsFallbacks("claude-opus-5-5")).toBe(true);
     expect(supportsFallbacks("claude-fable-5-1")).toBe(true);
     expect(supportsFallbacks("claude-sonnet-5")).toBe(false);
   });
