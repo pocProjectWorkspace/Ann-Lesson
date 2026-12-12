@@ -30,4 +30,4 @@ jobs:
           test -n "$CRON_TOKEN" || { echo "CRON_TOKEN secret is not set"; exit 1; }
           code=$(curl -sS -o out.json -w '%{http_code}' --max-time 900 -X POST -H "x-cron-token: $CRON_TOKEN" "$APP_URL/api/cron/ai?job=$JOB")
           cat out.json; echo
-          test "$code" = "200" || { echo "AI $JOB run failed with HTTP $code"; exit 1; }
+          test "$code" = "200" || test "$code" = "202" || { echo "AI $JOB run failed with HTTP $code"; exit 1; }
